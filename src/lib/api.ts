@@ -1511,6 +1511,33 @@ export interface MarketSyncStatus {
   };
 }
 
+export interface WalkInCaseRow {
+  id: string;
+  ghanaCardNumber: string;
+  customerName: string | null;
+  status: string;
+  createdAt: string;
+  dispatchState: string;
+  dispatchedAt: string | null;
+  dispatchError: string | null;
+  createdBy: { firstName: string | null; lastName: string | null; email: string };
+}
+
+export interface WalkInCaseDetail extends WalkInCaseRow {
+  consentedAt: string;
+  verificationId: string | null;
+  result: Record<string, unknown> | null;
+  documents: { front: boolean; back: boolean; portrait: boolean };
+}
+
+export const walkInApi = {
+  list: (page: number, search: string) => request<{ items: WalkInCaseRow[]; total: number; page: number; pageSize: number }>(
+    "GET", `/admin/nia/walk-in-cases?page=${page}&search=${encodeURIComponent(search)}`),
+  detail: (id: string) => request<WalkInCaseDetail>("GET", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`),
+  dispatch: (id: string) => request<{ message: string }>("POST", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}/dispatch`),
+  download: (id: string) => downloadAdminFile(`/admin/nia/walk-in-cases/${encodeURIComponent(id)}/package`, `walk-in-${id}.pdf`),
+};
+
 export const adminApi = {
   dashboard: () =>
     call<AdminDashboardData>("admin", { action: "metrics" }),

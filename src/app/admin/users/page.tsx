@@ -37,6 +37,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { WalkInVerifications } from "@/components/admin/WalkInVerifications";
 import { LoadError } from "@/components/layout/LoadError";
 import { KycImageEditor } from "@/components/admin/KycImageEditor";
 import { Button } from "@/components/ui/button";
@@ -1182,6 +1183,8 @@ export default function AdminUsersPage() {
           </div>
         }
       />
+
+      {me?.role && ["ADMIN", "SUPER_ADMIN", "COMPLIANCE", "TRADER"].includes(me.role) && <WalkInVerifications />}
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:gap-4">
