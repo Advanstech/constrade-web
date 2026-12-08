@@ -1535,6 +1535,9 @@ export const walkInApi = {
     "GET", `/admin/nia/walk-in-cases?page=${page}&search=${encodeURIComponent(search)}`),
   detail: (id: string) => request<WalkInCaseDetail>("GET", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`),
   dispatch: (id: string) => request<{ message: string }>("POST", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}/dispatch`),
+  rename: (id: string, customerName: string) => request<{ id: string; customerName: string }>(
+    "PATCH", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`, { customerName }),
+  remove: (id: string) => request<{ message: string }>("DELETE", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`),
   download: (id: string) => downloadAdminFile(`/admin/nia/walk-in-cases/${encodeURIComponent(id)}/package`, `walk-in-${id}.pdf`),
 };
 

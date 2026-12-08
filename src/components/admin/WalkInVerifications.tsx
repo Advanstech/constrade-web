@@ -80,8 +80,40 @@ export function WalkInVerifications() {
   };
   const date = (value: string | null) =>
     value ? new Date(value).toLocaleString("en-GB") : "Not sent";
+  const rename = (row: WalkInCaseRow) => {
+    const next = window.prompt(
+      "Customer name (this labels the record and the certificate):",
+      row.customerName ?? "",
+    );
+    if (next === null) return;
+    const customerName = next.trim();
+    if (!customerName || customerName === row.customerName) return;
+    void act(async () => {
+      await walkInApi.rename(row.id, customerName);
+      setNotice("Customer name updated.");
+      if (selected?.id === row.id) setSelected(await walkInApi.detail(row.id));
+      refresh();
+    });
+  };
+  const remove = (row: WalkInCaseRow) => {
+    const label = row.customerName || row.ghanaCardNumber;
+    if (
+      !window.confirm(
+        `Delete the walk-in record for ${label}? The case and its stored photos are removed. The NIA attempt stays in the audit trail.`,
+      )
+    )
+      return;
+    void act(async () => {
+      const result = await walkInApi.remove(row.id);
+      setNotice(result.message);
+      if (selected?.id === row.id) setSelected(null);
+      refresh();
+    });
+  };
   const button =
     "rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 hover:opacity-80";
+  const dangerButton =
+    "rounded-lg border border-red-500/40 px-3 py-2 text-xs font-semibold text-red-500 disabled:opacity-50 hover:opacity-80";
 
   return (
     <section
@@ -222,6 +254,27 @@ export function WalkInVerifications() {
                         {row.dispatchedAt
                           ? "Resend to Trading"
                           : "Send to Trading"}
+                      </button>
+                      <button
+                        type="button"
+                        className={button}
+                        disabled={busy}
+                        onClick={() => rename(row)}
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        className={dangerButton}
+                        disabled={busy || row.status === "PROCESSING"}
+                        title={
+                          row.status === "PROCESSING"
+                            ? "Wait for the check to finish before deleting."
+                            : undefined
+                        }
+                        onClick={() => remove(row)}
+                      >
+                        Delete
                       </button>
                     </div>
                   </td>
