@@ -126,6 +126,8 @@ export interface Order {
 export interface Position {
   instrument: string;
   name: string;
+  /** Security row backing the holding — the key the ledger groups fills by. */
+  securityId?: string;
   assetClass: AssetClass;
   quantity: number;
   avgPrice: number;
@@ -149,11 +151,79 @@ export interface Portfolio {
   cash: number;
   securitiesValue: number;
   totalValue: number;
+  /** Money already committed to placed orders that have not executed yet. */
+  pendingLiquidity?: number;
   totalPl: number;
   totalPlPct: number;
+  /** Profit already banked on sales — included in totalPl, shown separately. */
+  realisedPl?: number;
   dayPl: number;
   holdings: Position[];
   allocation: AllocationSlice[];
+}
+
+/** One fill on an instrument's ledger — a top-up, a trim, or the closing sale. */
+export interface TimelineEvent {
+  id: string;
+  date: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  price: number;
+  gross: number;
+  fees: number;
+  /** Signed cash effect: negative when paid, positive when received. */
+  cashFlow: number;
+  /** Profit banked on a sale; null on a purchase. */
+  realisedPl: number | null;
+  oversold: number;
+  quantityAfter: number;
+  costBasisAfter: number;
+  averageCostAfter: number;
+  /** Position valued at this fill's own price — the value matched that day. */
+  positionValueAfter: number;
+}
+
+/** The running book of one instrument across all of its fills. */
+export interface PositionTimeline {
+  securityId: string;
+  ticker: string | null;
+  instrumentName: string;
+  assetClass: AssetClass;
+  unitLabel: string;
+  quantity: number;
+  averageCost: number;
+  costBasis: number;
+  marketPrice: number;
+  marketValue: number;
+  unrealisedPl: number;
+  realisedPl: number;
+  invested: number;
+  proceeds: number;
+  totalFees: number;
+  boughtQuantity: number;
+  soldQuantity: number;
+  firstFillAt: string | null;
+  lastFillAt: string | null;
+  closed: boolean;
+  events: TimelineEvent[];
+}
+
+export interface PortfolioTimeline {
+  generatedAt: string;
+  positions: PositionTimeline[];
+  totals: {
+    invested: number;
+    proceeds: number;
+    realisedPl: number;
+    totalFees: number;
+    costBasis: number;
+    marketValue: number;
+    unrealisedPl: number;
+    openPositions: number;
+    closedPositions: number;
+    buyCount: number;
+    sellCount: number;
+  };
 }
 
 export interface Transaction {

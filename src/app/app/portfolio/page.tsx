@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { ArrowLeftRight, Wallet, Search, TrendingUp, BarChart3, Clock, ChevronRight } from "lucide-react";
+import { ArrowLeftRight, Wallet, Search, TrendingUp, BarChart3, Clock, ChevronRight, History, HandCoins } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { cn } from "@/lib/utils";
 import { StatCard } from "@/components/market/StatCard";
@@ -11,11 +11,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountApi } from "@/lib/api";
-import type { Portfolio } from "@/lib/api.types";
+import type { Portfolio, PortfolioTimeline, Position, PositionTimeline } from "@/lib/api.types";
 import { changeBgClass, formatGHS, holdingStatusLabel } from "@/lib/format";
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+};
+
+const signedGHS = (value: number) =>
+  `${value < 0 ? "−" : "+"}${formatGHS(Math.abs(value))}`;
+
+const shortDate = (value: string | null) =>
+  value ? new Date(value).toLocaleDateString("en-GB", DATE_FORMAT) : "—";
 
 const PortfolioPage = () => {
   const [data, setData] = useState<Portfolio | null>(null);
+  // The per-instrument ledger: a top-up and a partial sale are one running
+  // book, so history is keyed by instrument rather than order.
+  const [timeline, setTimeline] = useState<PortfolioTimeline | null>(null);
+  const [expandedInstrument, setExpandedInstrument] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [activeSlice, setActiveSlice] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -23,7 +39,25 @@ const PortfolioPage = () => {
 
   useEffect(() => {
     void accountApi.portfolio().then(setData);
+    void accountApi
+      .timeline()
+      .then(setTimeline)
+      .catch(() => setTimeline(null));
   }, []);
+
+  const timelineFor = (holding: Position): PositionTimeline | null => {
+    if (!timeline) return null;
+    // The ledger groups by security row, so id is the reliable key; the ticker
+    // and instrument name are only fallbacks for older payloads.
+    return (
+      timeline.positions.find((p) => p.securityId === holding.securityId) ??
+      timeline.positions.find(
+        (p) => (p.ticker ?? p.instrumentName) === holding.instrument,
+      ) ??
+      timeline.positions.find((p) => p.instrumentName === holding.name) ??
+      null
+    );
+  };
 
   if (!data) {
     return (
@@ -53,14 +87,28 @@ const PortfolioPage = () => {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Total value" numericValue={data.totalValue} icon={<Wallet className="h-4 w-4 text-brand-bronze" />} />
-        <StatCard label="Cash" numericValue={data.cash} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total value" numericValue={data.totalValue} icon={<Wallet className="h-4 w-4 text-brand-bronze" />} hint={`securities ${formatGHS(data.securitiesValue)} + cash`} />
+        <StatCard
+          label="Cash"
+          numericValue={data.cash}
+          hint={
+            data.pendingLiquidity
+              ? `${formatGHS(data.pendingLiquidity)} in flight`
+              : undefined
+          }
+        />
         <StatCard
           label="Total P/L"
           numericValue={data.totalPl}
           change={data.totalPlPct}
-          hint="all-time"
+          hint="realised + open"
+        />
+        <StatCard
+          label="Realised P/L"
+          numericValue={data.realisedPl ?? timeline?.totals.realisedPl ?? 0}
+          icon={<HandCoins className="h-4 w-4 text-brand-bronze" />}
+          hint="banked on sales"
         />
       </div>
 
@@ -219,40 +267,171 @@ const PortfolioPage = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {(filteredHoldings.slice((page - 1) * itemsPerPage, page * itemsPerPage)).map((h, i) => (
-                        <tr key={`${h.instrument}-${i}`} className="group hover:bg-muted/40 transition-colors">
-                          <td className="px-6 py-4">
-                            <div className="font-semibold text-foreground">{h.instrument}</div>
-                            <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1">
-                              <Clock className="h-3 w-3" /> {holdingStatusLabel(h.status)}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 text-right font-mono text-xs">
-                            {Number(h.quantity).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </td>
-                          <td className="px-4 py-4 text-right font-medium">{formatGHS(h.avgPrice)}</td>
-                          <td className="hidden px-4 py-4 text-right sm:table-cell text-muted-foreground">{formatGHS(h.marketPrice)}</td>
-                          <td className="px-4 py-4 text-right font-bold text-foreground">{formatGHS(h.marketValue)}</td>
-                          <td className="px-4 py-4 text-right">
-                            <span className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                              h.pl > 0 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-                              h.pl < 0 ? "bg-red-500/10 text-red-600 dark:text-red-400" :
-                              "bg-muted text-muted-foreground"
-                            )}>
-                              {h.pl > 0 ? <TrendingUp className="h-3 w-3" /> : null}
-                              {formatGHS(h.pl)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <Button asChild variant="ghost" size="sm" className="h-8 text-xs font-semibold hover:text-brand-bronze opacity-0 group-hover:opacity-100 transition-opacity">
-                              <Link href={`/app/trade?symbol=${encodeURIComponent(h.instrument)}`}>
-                                Trade <ChevronRight className="ml-1 h-3 w-3" />
-                              </Link>
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
+                      {(filteredHoldings.slice((page - 1) * itemsPerPage, page * itemsPerPage)).map((h, i) => {
+                        const ledger = timelineFor(h);
+                        const isOpen = expandedInstrument === h.instrument;
+                        return (
+                          <Fragment key={`${h.instrument}-${i}`}>
+                            <tr className="group hover:bg-muted/40 transition-colors">
+                              <td className="px-6 py-4">
+                                <div className="font-semibold text-foreground">{h.instrument}</div>
+                                <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1">
+                                  <Clock className="h-3 w-3" /> {holdingStatusLabel(h.status)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-4 text-right font-mono text-xs">
+                                {Number(h.quantity).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="px-4 py-4 text-right font-medium">{formatGHS(h.avgPrice)}</td>
+                              <td className="hidden px-4 py-4 text-right sm:table-cell text-muted-foreground">{formatGHS(h.marketPrice)}</td>
+                              <td className="px-4 py-4 text-right font-bold text-foreground">{formatGHS(h.marketValue)}</td>
+                              <td className="px-4 py-4 text-right">
+                                <span className={cn(
+                                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                                  h.pl > 0 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
+                                  h.pl < 0 ? "bg-red-500/10 text-red-600 dark:text-red-400" :
+                                  "bg-muted text-muted-foreground"
+                                )}>
+                                  {h.pl > 0 ? <TrendingUp className="h-3 w-3" /> : null}
+                                  {formatGHS(h.pl)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-4">
+                                <div className="flex items-center justify-center gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(
+                                      "h-8 gap-1 px-2 text-xs font-semibold hover:text-brand-bronze transition-opacity",
+                                      isOpen
+                                        ? "bg-muted text-brand-bronze"
+                                        : "opacity-0 group-hover:opacity-100",
+                                    )}
+                                    aria-expanded={isOpen}
+                                    title="Position history"
+                                    onClick={() => setExpandedInstrument(isOpen ? null : h.instrument)}
+                                  >
+                                    <History className="h-3.5 w-3.5" /> History
+                                  </Button>
+                                  <Button asChild variant="ghost" size="sm" className="h-8 text-xs font-semibold hover:text-brand-bronze opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <Link href={`/app/trade?symbol=${encodeURIComponent(h.instrument)}`}>
+                                      Trade <ChevronRight className="ml-1 h-3 w-3" />
+                                    </Link>
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isOpen && (
+                              <tr className="bg-muted/10">
+                                <td colSpan={7} className="px-6 pb-6 pt-1">
+                                  {ledger ? (
+                                    <div className="rounded-lg border border-border/60 bg-background p-4">
+                                      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/60 pb-3">
+                                        <div>
+                                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                            Position history · {ledger.unitLabel}
+                                          </p>
+                                          <p className="mt-1 text-xs text-muted-foreground">
+                                            {shortDate(ledger.firstFillAt)} → {shortDate(ledger.lastFillAt)}
+                                            {" · "}
+                                            {Number(ledger.boughtQuantity).toLocaleString()} bought
+                                            {" / "}
+                                            {Number(ledger.soldQuantity).toLocaleString()} sold
+                                            {ledger.closed ? " · position closed" : ""}
+                                          </p>
+                                        </div>
+                                        <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
+                                          <span className="text-muted-foreground">
+                                            Invested{" "}
+                                            <span className="font-semibold text-foreground">{formatGHS(ledger.invested)}</span>
+                                          </span>
+                                          <span className="text-muted-foreground">
+                                            Proceeds{" "}
+                                            <span className="font-semibold text-foreground">{formatGHS(ledger.proceeds)}</span>
+                                          </span>
+                                          <span className="text-muted-foreground">
+                                            Realised{" "}
+                                            <span className={cn(
+                                              "font-semibold",
+                                              ledger.realisedPl > 0 ? "text-emerald-600 dark:text-emerald-400" :
+                                              ledger.realisedPl < 0 ? "text-red-600 dark:text-red-400" :
+                                              "text-foreground"
+                                            )}>
+                                              {signedGHS(ledger.realisedPl)}
+                                            </span>
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <table className="w-full text-xs">
+                                        <thead>
+                                          <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                            <th className="py-2 pr-4">Date</th>
+                                            <th className="px-2 py-2">Side</th>
+                                            <th className="px-2 py-2 text-right">Qty × price</th>
+                                            <th className="px-2 py-2 text-right">Cash</th>
+                                            <th className="px-2 py-2 text-right">Realised</th>
+                                            <th className="px-2 py-2 text-right">Value matched</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/50">
+                                          {ledger.events.map((event) => (
+                                            <tr key={event.id}>
+                                              <td className="whitespace-nowrap py-2 pr-4 text-muted-foreground">
+                                                {shortDate(event.date)}
+                                              </td>
+                                              <td className="px-2 py-2">
+                                                <span className={cn(
+                                                  "inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold",
+                                                  event.side === "BUY"
+                                                    ? "bg-brand-bronze/10 text-brand-bronze"
+                                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                )}>
+                                                  {event.side}
+                                                </span>
+                                              </td>
+                                              <td className="px-2 py-2 text-right font-mono">
+                                                {Number(event.quantity).toLocaleString()} @ {formatGHS(event.price)}
+                                              </td>
+                                              <td className={cn(
+                                                "px-2 py-2 text-right font-semibold",
+                                                event.cashFlow < 0
+                                                  ? "text-red-600 dark:text-red-400"
+                                                  : "text-emerald-600 dark:text-emerald-400"
+                                              )}>
+                                                {signedGHS(event.cashFlow)}
+                                              </td>
+                                              <td className="px-2 py-2 text-right text-muted-foreground">
+                                                {event.realisedPl === null ? "—" : signedGHS(event.realisedPl)}
+                                              </td>
+                                              <td className="px-2 py-2 text-right">
+                                                <div className="font-semibold text-foreground">
+                                                  {formatGHS(event.positionValueAfter)}
+                                                </div>
+                                                <div className="text-[10px] text-muted-foreground">
+                                                  {Number(event.quantityAfter).toLocaleString()} {ledger.unitLabel} @ {formatGHS(event.averageCostAfter)}
+                                                </div>
+                                                {event.oversold > 0 && (
+                                                  <div className="text-[10px] text-amber-600 dark:text-amber-400">
+                                                    {Number(event.oversold).toLocaleString()} unmatched
+                                                  </div>
+                                                )}
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-xs text-muted-foreground">
+                                      No fill history on record for this instrument yet.
+                                    </p>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                   

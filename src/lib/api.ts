@@ -27,6 +27,7 @@ import type {
   KycStatus,
   PerformanceData,
   Portfolio,
+  PortfolioTimeline,
   Position,
   Profile,
   Quote,
@@ -343,6 +344,7 @@ function toPosition(raw: any): Position {
   return {
     instrument: ticker,
     name: raw.instrumentName ?? ticker,
+    securityId: raw.securityId ?? undefined,
     assetClass: isEquity ? "equity" : "fixed_income",
     quantity,
     avgPrice,
@@ -777,7 +779,11 @@ async function handleAccount(body: Record<string, unknown>): Promise<unknown> {
       const cash = balance?.balance ?? 0;
       const securitiesValue = summary?.totalPortfolioValue ?? 0;
       const totalValue = cash + securitiesValue;
-      const totalPl = summary?.unrealizedInterest ?? 0;
+      // The API now reports realised profit alongside the open book, so a
+      // customer who sold out at a gain no longer reads a flat "all time".
+      const realisedPl = Number(summary?.realisedPl) || 0;
+      const totalPl =
+        Number(summary?.totalPl) || Number(summary?.unrealizedInterest) || 0;
       // P/L % is the return on money invested. It used to be the portfolio's
       // weighted average coupon, so a flat book advertised "9.22% all-time".
       const invested = Number(summary?.totalInvested) || 0;
@@ -791,13 +797,23 @@ async function handleAccount(body: Record<string, unknown>): Promise<unknown> {
         cash,
         securitiesValue,
         totalValue,
+        // Placed-but-unexecuted orders are already marked into securitiesValue
+        // and already debited from cash; surfacing the split lets the ledger
+        // reconcile against the headline without double counting.
+        pendingLiquidity: Number(summary?.pendingLiquidity) || 0,
         totalPl,
         totalPlPct,
+        realisedPl,
         dayPl: 0,
         holdings: activeHoldings.map(toPosition),
         allocation,
       };
       return portfolio;
+    }
+    case "timeline": {
+      // Incremental position ledger, shared with mobile and portal: one running
+      // book per instrument with every top-up, trim and exit in date order.
+      return request<any>("GET", "/portfolio/timeline");
     }
     case "profile": {
       const user = await request<any>("GET", "/auth/me");
@@ -1211,6 +1227,8 @@ export const tradingApi = {
 export const accountApi = {
   portfolio: () =>
     call<Portfolio>("account", { action: "portfolio" }),
+  timeline: () =>
+    call<PortfolioTimeline>("account", { action: "timeline" }),
   profile: () =>
     call<{ profile: Profile }>("account", { action: "profile" }).then((d) => d.profile),
   updateProfile: (patch: { fullName?: string; phone?: string; watchlist?: string[] }) =>

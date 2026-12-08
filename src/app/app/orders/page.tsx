@@ -47,6 +47,16 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/**
+ * Every filled order can produce a contract note.
+ *
+ * The desk's signed copy is served when the back office uploaded it; otherwise
+ * the API renders the same branded note that was emailed, so the download is
+ * never blocked on a file that may not exist yet.
+ */
+const canIssueContractNote = (order: Order) =>
+  Boolean(order.contractNotePath) || order.status === "filled";
+
 /* ── lifecycle tracker ─────────────────────────────────────────────────── */
 
 function LifecycleTracker({ order }: { order: Order }) {
@@ -291,7 +301,7 @@ const OrdersPage = () => {
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                        {o.contractNotePath && (
+                        {canIssueContractNote(o) && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -489,7 +499,7 @@ const OrdersPage = () => {
                   </dl>
                 </div>
 
-                {selected.contractNotePath && (
+                {canIssueContractNote(selected) && (
                   <div className="rounded-xl border border-brand-bronze/35 bg-brand-bronze/5 p-4 space-y-3">
                     <div className="flex items-start gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-bronze/15 text-brand-bronze">
@@ -500,7 +510,10 @@ const OrdersPage = () => {
                           Official Broker Contract Note
                         </p>
                         <p className="truncate text-xs text-muted-foreground mt-0.5">
-                          {selected.contractNoteName || "Contract_Note.pdf"} · Verified &amp; settled via CSD (Broker Code: CCL)
+                          {selected.contractNoteName || "Constant-Capital-Contract-Note.pdf"} · {" "}
+                          {selected.contractNotePath
+                            ? "Verified & settled via CSD (Broker Code: CCL)"
+                            : "Issued by Constant Capital on the executed fill"}
                         </p>
                       </div>
                     </div>
