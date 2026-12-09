@@ -153,7 +153,7 @@ export function WalkInVerifications() {
         <input
           aria-label="Search walk-in records"
           className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2 text-sm"
-          placeholder="Customer name, Ghana Card or case reference"
+          placeholder="Customer, officer, Ghana Card or case reference"
           maxLength={100}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -239,7 +239,7 @@ export function WalkInVerifications() {
                         disabled={busy || row.status === "PROCESSING"}
                         onClick={() =>
                           void act(async () => {
-                            await walkInApi.download(row.id);
+                            await walkInApi.download(row);
                           })
                         }
                       >

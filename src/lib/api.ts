@@ -1538,6 +1538,8 @@ export interface WalkInCaseRow {
   dispatchState: string;
   dispatchedAt: string | null;
   dispatchError: string | null;
+  packageFilename: string;
+  certificateFilename: string;
   createdBy: { firstName: string | null; lastName: string | null; email: string };
 }
 
@@ -1553,10 +1555,10 @@ export const walkInApi = {
     "GET", `/admin/nia/walk-in-cases?page=${page}&search=${encodeURIComponent(search)}`),
   detail: (id: string) => request<WalkInCaseDetail>("GET", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`),
   dispatch: (id: string) => request<{ message: string }>("POST", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}/dispatch`),
-  rename: (id: string, customerName: string) => request<{ id: string; customerName: string }>(
+  rename: (id: string, customerName: string) => request<{ id: string; customerName: string; packageFilename: string; certificateFilename: string }>(
     "PATCH", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`, { customerName }),
   remove: (id: string) => request<{ message: string }>("DELETE", `/admin/nia/walk-in-cases/${encodeURIComponent(id)}`),
-  download: (id: string) => downloadAdminFile(`/admin/nia/walk-in-cases/${encodeURIComponent(id)}/package`, `walk-in-${id}.pdf`),
+  download: (row: WalkInCaseRow) => downloadAdminFile(`/admin/nia/walk-in-cases/${encodeURIComponent(row.id)}/package`, row.packageFilename ?? `walk-in-${row.id}.pdf`),
 };
 
 export const adminApi = {
